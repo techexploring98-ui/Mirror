@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>THE SOVEREIGN DIAGNOSTIC | Human to AI Drift</title>
+    
+    <!-- Premium Global CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;400;600&family=Playfair+Display:ital,wght@0,400;1,400;1,700&display=swap" rel="stylesheet">
+
+    <style>
+        :root { --accent: #C5A059; --bg: #030303; }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+        body { background: var(--bg); color: #fff; font-family: 'Inter', sans-serif; overflow: hidden; }
+        
+        #canvas-container { position: fixed; inset: 0; z-index: 0; }
+        .grain { position: fixed; inset: 0; z-index: 5; pointer-events: none; background: url('https://grainy-gradients.vercel.app/noise.svg'); opacity: 0.03; }
+        
+        .serif { font-family: 'Playfair Display', serif; }
+        
+        /* Navigation & UI */
+        .tag { font-size: 8px; text-transform: uppercase; letter-spacing: 0.5em; opacity: 0.3; font-weight: 600; }
+        .q-option {
+            position: relative; transition: all 1s cubic-bezier(0.16, 1, 0.3, 1);
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+            text-align: center; width: 100%; cursor: pointer;
+        }
+        .q-option:hover { color: var(--accent); border-color: var(--accent); letter-spacing: 0.1em; }
+        
+        /* Sections */
+        .content-layer { position: relative; z-index: 10; height: 100vh; width: 100%; display: flex; align-items: center; justify-content: center; padding: 2rem; }
+        
+        /* Animations */
+        .reveal { animation: revealEffect 2s cubic-bezier(0.19, 1, 0.22, 1) forwards; }
+        @keyframes revealEffect { from { opacity: 0; transform: translateY(20px); filter: blur(10px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
+
+        ::-webkit-scrollbar { width: 0; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div class="grain"></div>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- CONFIGURATION: INSERT YOUR ASSETS HERE ---
+        const BOOK_COVER_PATH = "https://i.ibb.co/JjSWcfw7/file-0000000026f471fa8c10d82c797bed4a.png"; // Your local image file
+        const BOOK_LINK = "https://drive.google.com/file/d/1gglr6qT5qFsLhcvsfHF3qqQxwjBtfvWO/view?usp=drivesdk"; // Your Google Drive/Dropbox link
+
+        const { useState, useEffect, useRef } = React;
+
+        // --- 10 SIMPLE, DEEP QUESTIONS ---
+        const QUESTIONS = [
+            { id: 1, text: "Do you ask 'Why' things happen, or just 'How' to do them faster?", options: [{ label: "I ask Why", val: 0 }, { label: "I ask How", val: 10 }] },
+            { id: 2, text: "When your phone is away, do you feel free or do you feel lost?", options: [{ label: "I feel Free", val: 0 }, { label: "I feel Lost", val: 10 }] },
+            { id: 3, text: "Do you trust your own gut feeling, or do you wait for a 'suggestion'?", options: [{ label: "I trust my Gut", val: 0 }, { label: "I wait for a Suggestion", val: 10 }] },
+            { id: 4, text: "Genuinely to you, Is learning about the grade you get, or the person you become?", options: [{ label: "The Person I Become", val: 0 }, { label: "The Grade I Get", val: 10 }] },
+            { id: 5, text: "Can you sit in a quiet room for 10 minutes without checking a screen?", options: [{ label: "Yes, I can", val: 0 }, { label: "No, I cannot", val: 10 }] },
+            { id: 6, text: "Do you follow rules because they are right, or just because they are rules?", options: [{ label: "Because they are Right", val: 0 }, { label: "Because they are Rules", val: 10 }] },
+            { id: 7, text: "Would you rather have a comfortable lie or a difficult truth?", options: [{ label: "Difficult Truth", val: 0 }, { label: "Comfortable Lie", val: 10 }] },
+            { id: 8, text: "Are you choosing your day, or is the day just happening to you?", options: [{ label: "I am Choosing", val: 0 }, { label: "It is Happening to me", val: 10 }] },
+            { id: 9, text: "Do you scroll to find something real, or just to pass the time?", options: [{ label: "To find something Real", val: 0 }, { label: "To pass the Time", val: 10 }] },
+            { id: 10, text: "Are you genuinely awake & self-aware right now, or are you just functioning?", options: [{ label: "I am Awake", val: 0 }, { label: "I am Functioning", val: 10 }] }
+        ];
+
+        // --- 3D ENGINE (Neural Nebula & Static Book) ---
+        const ThreeScene = ({ stage }) => {
+            const rendererRef = useRef(null);
+            const bookRef = useRef(null);
+            const nebulaRef = useRef(null);
+
+            useEffect(() => {
+                const scene = new THREE.Scene();
+                const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+                const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+                // Lighting
+                scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+                const light = new THREE.PointLight(0xffffff, 1.2);
+                light.position.set(10, 10, 10);
+                scene.add(light);
+
+                // Neural Nebula (Stars)
+                const starsGeo = new THREE.BufferGeometry();
+                const count = 6000;
+                const pos = new Float32Array(count * 3);
+                for(let i=0; i<count*3; i++) pos[i] = (Math.random() - 0.5) * 60;
+                starsGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                const starsMat = new THREE.PointsMaterial({ size: 0.012, color: 0xffffff, transparent: true, opacity: 0.2 });
+                const nebula = new THREE.Points(starsGeo, starsMat);
+                scene.add(nebula);
+                nebulaRef.current = nebula;
+
+                // 3D Book
+                const bookGeo = new THREE.BoxGeometry(2.4, 3.6, 0.5);
+                const loader = new THREE.TextureLoader();
+                const coverTex = loader.load(BOOK_COVER_PATH);
+                const bookMats = [
+                    new THREE.MeshStandardMaterial({ color: 0xdddddd }), // edge
+                    new THREE.MeshStandardMaterial({ color: 0xdddddd }), // edge
+                    new THREE.MeshStandardMaterial({ color: 0xdddddd }), // top
+                    new THREE.MeshStandardMaterial({ color: 0xdddddd }), // bottom
+                    new THREE.MeshStandardMaterial({ map: coverTex }),   // FRONT
+                    new THREE.MeshStandardMaterial({ color: 0x080808 }), // back
+                ];
+                const book = new THREE.Mesh(bookGeo, bookMats);
+                book.visible = false;
+                scene.add(book);
+                bookRef.current = book;
+
+                camera.position.z = 8;
+
+                const animate = () => {
+                    requestAnimationFrame(animate);
+                    nebula.rotation.y += 0.0004;
+                    renderer.render(scene, camera);
+                };
+                animate();
+
+                rendererRef.current = { camera };
+                return () => renderer.dispose();
+            }, []);
+
+            useEffect(() => {
+                if(stage === 'book' && bookRef.current) {
+                    nebulaRef.current.visible = false;
+                    bookRef.current.visible = true;
+                    bookRef.current.scale.set(0,0,0);
+                    gsap.to(bookRef.current.scale, { x: 1, y: 1, z: 1, duration: 2, ease: "expo.out" });
+                }
+            }, [stage]);
+
+            return null;
+        };
+
+        // --- APP LOGIC ---
+        const App = () => {
+            const [stage, setStage] = useState('intro'); // intro, quiz, result, book
+            const [idx, setIdx] = useState(0);
+            const [score, setScore] = useState(0);
+
+            const handleAnswer = (val) => {
+                const s = score + val;
+                setScore(s);
+                if (idx < QUESTIONS.length - 1) setIdx(idx + 1);
+                else setStage('result');
+            };
+
+            const getResult = () => {
+                if (score >= 60) return {
+                    title: "The Drifted Mind",
+                    msg: "You are living efficiently, but your thoughts are not your own. You have become a passenger in a machine. Check this book and you'll get a new perspective that changes everything.",
+                    btn: "Reclaim Your Vision",
+                    color: "#ef4444"
+                };
+                return {
+                    title: "The Sovereign Mind",
+                    msg: "You are far more stronger and better than the world wants you to be. You see the drift. Why can't you check out this and you'll be even more aware and unshakeable!",
+                    btn: "Deepen Your Power",
+                    color: "#10b981"
+                };
+            };
+
+            const res = getResult();
+
+            return (
+                <div className="relative h-screen w-screen">
+                    <ThreeScene stage={stage} />
+
+                    <nav className="fixed top-0 w-full p-10 flex justify-between z-50 pointer-events-none">
+                        <span className="tag pointer-events-auto">The Sovereign Mirror</span>
+                        <span className="tag pointer-events-auto">Srinivas Eerla</span>
+                    </nav>
+
+                    <main className="content-layer">
+                        {stage === 'intro' && (
+                            <div className="max-w-3xl text-center reveal">
+                                <h1 className="text-7xl md:text-9xl serif italic tracking-tighter mb-10">Are you drifting?</h1>
+                                <p className="text-xl md:text-2xl opacity-40 serif italic mb-16 max-w-2xl mx-auto">
+                                    "We are not being replaced by machines. We are slowly behaving like them."
+                                </p>
+                                <button onClick={() => setStage('quiz')} className="px-16 py-6 border border-white/20 hover:bg-white hover:text-black transition-all text-[10px] uppercase tracking-[0.8em] font-bold">Start Inquiry</button>
+                            </div>
+                        )}
+
+                        {stage === 'quiz' && (
+                            <div className="max-w-4xl w-full text-center">
+                                <span className="tag opacity-40 block mb-20">Inquiry {idx + 1} of 10</span>
+                                <h2 className="text-4xl md:text-6xl serif italic leading-tight mb-28 px-10">"{QUESTIONS[idx].text}"</h2>
+                                <div className="flex flex-col gap-4 max-w-sm mx-auto">
+                                    {QUESTIONS[idx].options.map((opt, i) => (
+                                        <button key={i} onClick={() => handleAnswer(opt.val)} className="q-option py-8 text-[10px] uppercase tracking-[0.5em] opacity-40">
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {stage === 'result' && (
+                            <div className="max-w-4xl text-center reveal px-6">
+                                <span className="tag mb-12 block">Diagnostic Complete</span>
+                                <h2 className="text-6xl md:text-[10rem] serif italic leading-none mb-10" style={{ color: res.color }}>{res.title}</h2>
+                                <p className="text-2xl md:text-4xl opacity-50 serif italic font-light leading-relaxed mb-16">
+                                    {res.msg}
+                                </p>
+                                <button onClick={() => setStage('book')} className="px-20 py-8 bg-white text-black text-[10px] uppercase tracking-[1em] font-bold hover:scale-105 transition-transform">{res.btn}</button>
+                            </div>
+                        )}
+
+                        {stage === 'book' && (
+                            <div className="flex flex-col items-center text-center animate-in fade-in duration-1000">
+                                <div className="space-y-6 mb-80">
+                                    <span className="tag block">Recognition Chamber</span>
+                                    <h2 className="text-5xl md:text-7xl serif italic tracking-tighter">From HUMAN to AI Drift</h2>
+                                    <p className="text-[10px] uppercase tracking-[0.4em] opacity-30">The Sovereign Grimoire. Click below to begin.</p>
+                                </div>
+                                <div className="flex flex-col gap-8 items-center mt-20">
+                                    <a href="https://drive.google.com/file/d/1gglr6qT5qFsLhcvsfHF3qqQxwjBtfvWO/view?usp=drivesdk" target="_blank" className="px-20 py-6 bg-[#C5A059] text-black text-[10px] uppercase tracking-[1em] font-bold hover:bg-white transition-all shadow-2xl">Access Full Book</a>
+                                    <p className="tag opacity-20">The future is consciousness.</p>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    <footer className="fixed bottom-0 w-full p-12 flex justify-between items-end z-50 pointer-events-none">
+                        <span className="tag">© 2025 Neural Odyssey</span>
+                        <span className="tag italic">Protect your self-identity</span>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
